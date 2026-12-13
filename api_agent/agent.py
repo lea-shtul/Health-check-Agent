@@ -43,6 +43,7 @@ def run(project_path: Path, on_event: Callable[[str], None]) -> RunResult:
         report=ai_messages[-1].text.strip(),
         duration_s=duration,
         input_tokens=sum(u["input_tokens"] for u in usage),   # langchain-anthropic includes cache tokens
+        cached_input_tokens=sum((u.get("input_token_details") or {}).get("cache_read") or 0 for u in usage),
         output_tokens=sum(u["output_tokens"] for u in usage),
         tool_calls=sum(isinstance(m, ToolMessage) for m in state["messages"]),
         cost_usd=None,

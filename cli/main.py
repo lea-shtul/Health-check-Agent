@@ -71,6 +71,7 @@ def main(
         f"Report:        {report_path}\n"
         f"Duration:      {result.duration_s:.1f} s\n"
         f"Input tokens:  {result.input_tokens:,}\n"
+        f"Cached input:  {result.cached_input_tokens:,}\n"
         f"Output tokens: {result.output_tokens:,}\n"
         f"Tool calls:    {result.tool_calls}\n"
         f"Cost:          {cost}",

@@ -37,7 +37,7 @@ The report is never written inside the checked project, so it cannot pollute it 
 
 **While running**, the CLI prints one line per agent action, for example `→ Read inventory/service.py`, `→ Bash: python -m pytest`, `✗ Blocked: npm install (not in allowlist)`.
 
-**At the end**, it prints a summary panel: score and grade, report path, duration in seconds, input tokens, output tokens, tool calls, and cost in USD (`-` when the engine does not report cost).
+**At the end**, it prints a summary panel: score and grade, report path, duration in seconds, input tokens, cached input tokens (cache reads, included in input tokens), output tokens, tool calls, and cost in USD (`-` when the engine does not report cost).
 
 **Errors** (exit code 2, one red line, no traceback): the path does not exist or is not a folder; the engine name is unknown; the output path is inside the checked project; `ANTHROPIC_API_KEY` is not set.
 
@@ -99,6 +99,7 @@ class RunResult:
     report: str               # the report markdown
     duration_s: float
     input_tokens: int         # including cache reads/writes
+    cached_input_tokens: int  # cache reads only (already included in input_tokens)
     output_tokens: int
     tool_calls: int
     cost_usd: float | None    # None when the engine does not report it
@@ -185,9 +186,13 @@ The agent's final message is the report and nothing else: no preface, no closing
 ```markdown
 # Code Health Report: <project folder name>
 
+**Stack:** <detected stack(s)>  |  **Engine:** <langgraph | sdk>
+
+## Score calculation
+100 − <deduction> (<short finding name>) − ... = <n>
+(one term per finding, for example: 100 − 25 (secrets) − 15 (failing test) − 8 (no README) − 3 (long function) − 3 (TODOs) = 46)
+
 **Score:** <n>/100 (<grade>)
-**Stack:** <detected stack(s)>
-**Engine:** <langgraph | sdk>
 
 ## Summary
 <2–3 sentences: overall state and the most important fix>
@@ -216,12 +221,11 @@ The agent's final message is the report and nothing else: no preface, no closing
 | TODOs | search | <n> found |
 | README | file check | ok / missing / incomplete |
 | Size | line counts | <n> issues |
-
-## Score calculation
-100 − ... = <n>
 ```
 
 Severity headings with no findings are written with the line `None.` under them.
+
+The score calculation comes before the `**Score:**` line on purpose: the model must do the arithmetic before it commits to a number. With the score line first, SDK runs wrote a guessed score (51) and then a different result in the calculation (46). See `COMPARISON.md`.
 
 ### `shared/prompt.py`
 
@@ -231,7 +235,7 @@ Severity headings with no findings are written with the line `None.` under them.
 2. The four phases and the detection rules (section 4), including the detection table as a compact list.
 3. The six checks, severities and score rules (section 5).
 4. The report template above, and: "Your final message must be only the report, in exactly this format."
-5. Working rules: "Paths in tool calls are relative to the project root. Skip these folders: \<IGNORED\_DIRS>. Read large files in parts. Be efficient: do not read the same file twice. Base every finding on something you actually saw; never guess."
+5. Working rules: "Paths in tool calls are relative to the project root. Skip these folders: \<IGNORED\_DIRS>. Read large files in parts. Be efficient: do not read the same file twice. Base every finding on something you actually saw; never guess. The Score line must equal the result of the Score calculation line."
 
 `build_task(engine: str, project_name: str) -> str` returns the user message: `"Audit the project in the current working directory. Project folder name: <project_name>. Engine name for the report: <engine>."` Each engine passes `project_path.name`, so the report title can name the folder (the tools only see relative paths).
 
@@ -271,7 +275,7 @@ graph.add_edge("tools", "agent")
 `run()` builds the tools and the graph, then calls `graph.invoke({"messages": [HumanMessage(build_task("langgraph", project_path.name))]}, {"recursion_limit": 2 * MAX_TURNS + 1})` and times the call.
 
 - **Report:** the text content of the last `AIMessage`.
-- **Tokens:** sum `usage_metadata["input_tokens"]` and `["output_tokens"]` over all `AIMessage`s.
+- **Tokens:** sum `usage_metadata["input_tokens"]` and `["output_tokens"]` over all `AIMessage`s. Cached input tokens: sum `usage_metadata["input_token_details"]["cache_read"]` when present, else 0.
 - **Tool calls:** the number of `ToolMessage`s. **Cost:** `None`.
 - **Turn limit:** catch `GraphRecursionError` and raise `RuntimeError("Agent stopped: turn limit reached")`. The CLI prints it in red and exits with code 1.
 
@@ -288,7 +292,8 @@ options = ClaudeAgentOptions(
     cwd=str(project_path),
     max_turns=MAX_TURNS,
     allowed_tools=["Read", "Glob", "Grep", "Bash"],          # auto-approved
-    disallowed_tools=["Write", "Edit", "NotebookEdit", "WebFetch", "WebSearch", "Agent"],
+    disallowed_tools=["Write", "Edit", "NotebookEdit", "WebFetch", "WebSearch", "Agent",
+                      "PowerShell"],   # Claude Code's Windows shell tool, not covered by the hooks
     permission_mode="dontAsk",     # anything not pre-approved is denied, never prompted
     setting_sources=[],            # do not load the checked project's .claude/ settings or CLAUDE.md
     hooks={"PreToolUse": [
@@ -310,7 +315,7 @@ Both hooks are `async def hook(input_data, tool_use_id, context)` closures defin
 An inner `async def _run()` iterates `query(prompt=build_task("sdk", project_path.name), options=options)`; `run()` calls `asyncio.run(_run())` and times it.
 
 - **`AssistantMessage`:** for each `ToolUseBlock`, add 1 to the tool-call count and call `on_event` with `Read <path relative to project>`, `Glob <pattern>`, `Grep <pattern>` or `Bash: <command>`.
-- **`ResultMessage`:** if `subtype != "success"`, raise `RuntimeError(f"Agent stopped: {subtype}")`. Otherwise report = `result`, input tokens = `usage["input_tokens"] + usage.get("cache_creation_input_tokens", 0) + usage.get("cache_read_input_tokens", 0)`, output tokens = `usage["output_tokens"]`, cost = `total_cost_usd`.
+- **`ResultMessage`:** if `subtype != "success"`, raise `RuntimeError(f"Agent stopped: {subtype}")`. Otherwise report = `result`, input tokens = `usage["input_tokens"] + usage.get("cache_creation_input_tokens", 0) + usage.get("cache_read_input_tokens", 0)`, cached input tokens = `usage["cache_read_input_tokens"]`, output tokens = `usage["output_tokens"]`, cost = `total_cost_usd`.
 
 ## 9. Safety (`shared/safety.py`)
 
@@ -407,6 +412,7 @@ Each engine runs **3 times** on `examples/sick-project`, and `COMPARISON.md` rec
 | Score given | vs. expected 46 |  |  |
 | Duration | Seconds, from the CLI summary |  |  |
 | Input / output tokens | From the CLI summary |  |  |
+| Cached input tokens | Cache reads, from the CLI summary (included in input tokens) |  |  |
 | Tool calls | From the CLI summary |  |  |
 | Cost | USD (SDK only) | – |  |
 | Blocked commands | Count of `Blocked:` lines |  |  |

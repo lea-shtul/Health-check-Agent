@@ -12,6 +12,7 @@ class RunResult:
     report: str               # the report markdown
     duration_s: float
     input_tokens: int         # including cache reads/writes
+    cached_input_tokens: int  # cache reads only (already included in input_tokens)
     output_tokens: int
     tool_calls: int
     cost_usd: float | None    # None when the engine does not report it

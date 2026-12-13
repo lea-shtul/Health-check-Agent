@@ -52,9 +52,13 @@ The final message is the report and nothing else: no preface, no closing remarks
 
 # Code Health Report: <project folder name>
 
+**Stack:** <detected stack(s)>  |  **Engine:** <langgraph | sdk>
+
+## Score calculation
+100 − <deduction> (<short finding name>) − ... = <n>
+(one term per finding, for example: 100 − 25 (secrets) − 15 (failing test) − 8 (no README) − 3 (long function) − 3 (TODOs) = 46)
+
 **Score:** <n>/100 (<grade>)
-**Stack:** <detected stack(s)>
-**Engine:** <langgraph | sdk>
 
 ## Summary
 <2–3 sentences: overall state and the most important fix>
@@ -84,9 +88,6 @@ The final message is the report and nothing else: no preface, no closing remarks
 | README | file check | ok / missing / incomplete |
 | Size | line counts | <n> issues |
 
-## Score calculation
-100 − ... = <n>
-
 Your final message must be only the report, in exactly this format."""
 
 _WORKING_RULES = (
@@ -94,7 +95,8 @@ _WORKING_RULES = (
     "Paths in tool calls are relative to the project root. "
     f"Skip these folders: {', '.join(sorted(IGNORED_DIRS))}. "
     "Read large files in parts. Be efficient: do not read the same file twice. "
-    "Base every finding on something you actually saw; never guess."
+    "Base every finding on something you actually saw; never guess. "
+    "The Score line must equal the result of the Score calculation line."
 )
 
 SYSTEM_PROMPT = "\n\n".join([_ROLE, _WORKFLOW, _CHECKS, _REPORT, _WORKING_RULES])

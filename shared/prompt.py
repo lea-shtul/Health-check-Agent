@@ -100,6 +100,7 @@ _WORKING_RULES = (
 SYSTEM_PROMPT = "\n\n".join([_ROLE, _WORKFLOW, _CHECKS, _REPORT, _WORKING_RULES])
 
 
-def build_task(engine: str) -> str:
+def build_task(engine: str, project_name: str) -> str:
     """Return the user message that starts a run."""
-    return f"Audit the project in the current working directory. Engine name for the report: {engine}."
+    return (f"Audit the project in the current working directory. Project folder name: {project_name}. "
+            f"Engine name for the report: {engine}.")

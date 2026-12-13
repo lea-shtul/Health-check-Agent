@@ -233,7 +233,7 @@ Severity headings with no findings are written with the line `None.` under them.
 4. The report template above, and: "Your final message must be only the report, in exactly this format."
 5. Working rules: "Paths in tool calls are relative to the project root. Skip these folders: \<IGNORED\_DIRS>. Read large files in parts. Be efficient: do not read the same file twice. Base every finding on something you actually saw; never guess."
 
-`build_task(engine: str) -> str` returns the user message: `"Audit the project in the current working directory. Engine name for the report: <engine>."`
+`build_task(engine: str, project_name: str) -> str` returns the user message: `"Audit the project in the current working directory. Project folder name: <project_name>. Engine name for the report: <engine>."` Each engine passes `project_path.name`, so the report title can name the folder (the tools only see relative paths).
 
 Both engines import `SYSTEM_PROMPT` and `build_task` from here and do not add any other instructions.
 
@@ -250,7 +250,7 @@ One factory, `make_tools(root: Path, on_event) -> list`, returns four `@tool` fu
 | `list_files` | `path: str = "."` | Recursive listing, one line per file: `src/app.py (120 lines)`, or `(binary)` when the first 1024 bytes contain a null byte. Skips `IGNORED_DIRS` | 500 entries, then `... truncated` |
 | `read_file` | `path: str, start_line: int = 1, max_lines: int = 300` | Header `path (lines a–b of N)`, then numbered lines | `max_lines` capped at 300 |
 | `search_code` | `pattern: str, file_glob: str = "*"` | Case-insensitive Python regex over text files matching the glob, skipping `IGNORED_DIRS`. Lines as `file:line: text`, each cut to 200 characters | 100 matches. Invalid regex returns `ERROR: invalid regex` |
-| `run_command` | `command: str` | Runs `shared.safety.check_command(command)`; if blocked, returns `BLOCKED: <reason>` and calls `on_event("Blocked: ...")`. Otherwise `shlex.split`, resolve the executable with `shutil.which` (so `npm.cmd` works on Windows), then `subprocess.run(args, cwd=root, capture_output=True, text=True, timeout=180, shell=False)`. Returns `exit code <n>` plus the last 4000 characters of stdout + stderr | Timeout returns `TIMEOUT after 180s`. Executable not found returns `command not found: <name>` |
+| `run_command` | `command: str` | Runs `shared.safety.check_command(command)`; if blocked, returns `BLOCKED: <reason>` and calls `on_event("Blocked: ...")`. Otherwise `shlex.split`, resolve the executable with `shutil.which` (so `npm.cmd` works on Windows), then `subprocess.run(args, cwd=root, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=180, shell=False)` (explicit UTF-8, because Windows would otherwise decode with the system code page and can crash on non-English output). Returns `exit code <n>` plus the last 4000 characters of stdout + stderr | Timeout returns `TIMEOUT after 180s`. Executable not found returns `command not found: <name>` |
 
 ### `api_agent/agent.py`
 
@@ -268,7 +268,7 @@ graph.add_conditional_edges("agent", tools_condition)   # tool calls -> "tools",
 graph.add_edge("tools", "agent")
 ```
 
-`run()` builds the tools and the graph, then calls `graph.invoke({"messages": [HumanMessage(build_task("langgraph"))]}, {"recursion_limit": 2 * MAX_TURNS + 1})` and times the call.
+`run()` builds the tools and the graph, then calls `graph.invoke({"messages": [HumanMessage(build_task("langgraph", project_path.name))]}, {"recursion_limit": 2 * MAX_TURNS + 1})` and times the call.
 
 - **Report:** the text content of the last `AIMessage`.
 - **Tokens:** sum `usage_metadata["input_tokens"]` and `["output_tokens"]` over all `AIMessage`s.
@@ -307,7 +307,7 @@ Both hooks are `async def hook(input_data, tool_use_id, context)` closures defin
 
 ### `run()`
 
-An inner `async def _run()` iterates `query(prompt=build_task("sdk"), options=options)`; `run()` calls `asyncio.run(_run())` and times it.
+An inner `async def _run()` iterates `query(prompt=build_task("sdk", project_path.name), options=options)`; `run()` calls `asyncio.run(_run())` and times it.
 
 - **`AssistantMessage`:** for each `ToolUseBlock`, add 1 to the tool-call count and call `on_event` with `Read <path relative to project>`, `Glob <pattern>`, `Grep <pattern>` or `Bash: <command>`.
 - **`ResultMessage`:** if `subtype != "success"`, raise `RuntimeError(f"Agent stopped: {subtype}")`. Otherwise report = `result`, input tokens = `usage["input_tokens"] + usage.get("cache_creation_input_tokens", 0) + usage.get("cache_read_input_tokens", 0)`, output tokens = `usage["output_tokens"]`, cost = `total_cost_usd`.

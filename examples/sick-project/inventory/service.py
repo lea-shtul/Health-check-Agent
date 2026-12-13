@@ -18,6 +18,8 @@ def generate_inventory_report(items: list[dict]) -> str:
     lines = []
     lines.append("INVENTORY REPORT")
     lines.append("=" * 40)
+    lines.append("Items listed: " + str(len(items)))
+    lines.append("Low stock threshold: 5")
     lines.append("")
     lines.append("Item".ljust(20) + "Qty".rjust(8) + "Value".rjust(12))
     lines.append("-" * 40)
@@ -34,6 +36,7 @@ def generate_inventory_report(items: list[dict]) -> str:
         total_quantity += quantity
         lines.append(name.ljust(20) + str(quantity).rjust(8) + f"{value:.2f}".rjust(12))
         lines.append("  Unit price: " + f"{price:.2f}")
+        lines.append("  Units: " + str(quantity))
         if quantity == 0:
             lines.append("  Status: OUT OF STOCK")
             out_of_stock.append(name)
@@ -79,6 +82,11 @@ def generate_inventory_report(items: list[dict]) -> str:
         lines.append("Average unit:".ljust(20) + f"{unit_average:.2f}".rjust(20))
     else:
         lines.append("Average unit:".ljust(20) + "0.00".rjust(20))
+    if items:
+        top = max(items, key=lambda item: item["price"] * item["quantity"])
+        lines.append("Top item:".ljust(20) + top["name"].rjust(20))
+    else:
+        lines.append("Top item:".ljust(20) + "none".rjust(20))
     lines.append("=" * 40)
     lines.append("END OF REPORT")
     return "\n".join(lines)

@@ -23,4 +23,4 @@ dev = ["pytest>=9"]
 codehealth = "cli.main:app"
 
 [tool.setuptools]
-packages = ["shared", "cli"]   # api_agent is added in stage 2, sdk_agent in stage 3
+packages = ["api_agent", "shared", "cli"]   # sdk_agent is added in stage 3

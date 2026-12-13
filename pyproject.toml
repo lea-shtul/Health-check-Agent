@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "codehealth"
+version = "0.1.0"
+description = "AI agent that audits a code project and writes a health report."
+requires-python = ">=3.11"
+dependencies = [
+    "typer>=0.29",
+    "rich>=15",
+    "python-dotenv>=1",
+    "langgraph>=1",
+    "langchain-anthropic>=1",
+    "claude-agent-sdk>=0.2.177",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=9"]
+
+[project.scripts]
+codehealth = "cli.main:app"
+
+[tool.setuptools]
+packages = ["shared", "cli"]   # api_agent is added in stage 2, sdk_agent in stage 3

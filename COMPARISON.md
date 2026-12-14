@@ -1,5 +1,30 @@
 # CodeHealth: LangGraph vs Claude Agent SDK
 
+Each engine ran 3 times on `examples/sick-project`, with the same model (`claude-sonnet-5-5`), the same prompt and the same safety policy. The run values below are averages of those 3 runs. All of them used the final report template, with the score calculation before the Score line. Each run's numbers are in "After the fix" below.
+
+| Metric | How it is measured | LangGraph | SDK |
+| --- | --- | --- | --- |
+| Agent code size | Non-blank, non-comment lines in `api_agent/` vs `sdk_agent/` (excluding `__init__.py`) | 142 (`tools.py` 100, `agent.py` 42) | 87 (`agent.py`) |
+| Agent files | Number of `.py` files with code | 2 | 1 |
+| Planted problems found | Out of 5, by the rules of section 10 | 5 / 5 (all 3 runs) | 5 / 5 (all 3 runs) |
+| False positives | Reported problems that are not real | 0 | 0 |
+| Score given | vs. expected 46 | 46 (D) in all 3 runs | 46 (D) in all 3 runs |
+| Duration | Seconds, from the CLI summary | 14.8 s | 20.5 s |
+| Input tokens | From the CLI summary | 16,531 | 75,574 |
+| Cached input tokens | Cache reads, from the CLI summary (included in input tokens) | 0 | 67,160 (89%) |
+| Output tokens | From the CLI summary | 1,367 | 1,468 |
+| Tool calls | From the CLI summary | 8 | 9 |
+| Cost | USD (SDK only) | – | $0.0426 |
+| Blocked commands | Count of `Blocked:` lines | 0 | 1 (a chained shell command in every run) |
+
+For code size, a comment is a line whose first non-blank character is `#`. Docstrings count as code. The shared code (`shared/`, `cli/`) is the same for both engines and is not counted.
+
+## What the SDK gave for free
+
+## What LangGraph made me understand
+
+## When I would choose each
+
 ## Finding: score line written before the calculation (before fix)
 
 With the original report template (section 6), the `**Score:**` line came first and the `## Score calculation` line came last. All runs below are on `examples/sick-project`, with the same model and prompt. The expected score is 46/100 (D).
